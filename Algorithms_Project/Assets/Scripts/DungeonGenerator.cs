@@ -10,7 +10,7 @@ using UnityEngine;
 public class DungeonGenerator : MonoBehaviour
 {
 
-    [SerializeField] private RectInt room = new RectInt(0, 0, 100, 50);
+    [SerializeField] private RectInt dungeonBounds = new();
 
     [SerializeField] private List<RectInt> toDo = new();
     [SerializeField] private List<RectInt> generatedRooms = new();
@@ -34,7 +34,7 @@ public class DungeonGenerator : MonoBehaviour
     [Header("Removing doors")]
     [SerializeField] private int removeRoomAmount;
 
-    [Header("Assets")]
+    [Header("Assets")]  
     [SerializeField] private NavMeshSurface navMeshSurface;
 
     [SerializeField] private GameObject player;
@@ -50,12 +50,18 @@ public class DungeonGenerator : MonoBehaviour
     [SerializeField] float buffer = 0.5f;
     [SerializeField] float floorHeight = -0.5f;
 
+    [SerializeField] GameObject[] tileArray;    
+
+    [SerializeField] private Vector3[] directions;
+
+    private int[,] _tileMap;
+
     private Graph<Vector3> graph;
 
     private void Start()
     {                
         graph = new Graph<Vector3>();
-        toDo.Add(room);
+        toDo.Add(dungeonBounds);
         StartGenerate();
     }
 
@@ -87,7 +93,7 @@ public class DungeonGenerator : MonoBehaviour
         graph.Clear();
         DebugDrawingBatcher.GetInstance().ClearAllBatchedCalls();
 
-        toDo.Add(room);
+        toDo.Add(dungeonBounds);
         StartCoroutine(GenerateDungeon());
     }
 
@@ -297,15 +303,18 @@ public class DungeonGenerator : MonoBehaviour
     {
         spawnLocations = new();
 
-        foreach (var room in generatedRooms)
-        {
-            SpawnWallsForRoom(room);
-        }
-        foreach (var room in generatedRooms)
-        {
-            SpawnFloorsForRoom(room);
-        }
-        BakeNavMesh();
+        //foreach (var room in generatedRooms)
+        //{
+        //    SpawnWallsForRoom(room);
+        //}
+        //foreach (var room in generatedRooms)
+        //{
+        //    SpawnFloorsForRoom(room);
+        //}
+        //BakeNavMesh();
+
+        GenerateTileMap();
+
 
         player.transform.position = new Vector3(5, 2, 5);
     }
@@ -393,6 +402,136 @@ public class DungeonGenerator : MonoBehaviour
         var newFloor = Instantiate(floor, spawnPoint, Quaternion.identity, floorParent);
     }
 
+    
+    public void GenerateTileMap()
+    {
+        RectInt bounds = dungeonBounds;
+        var rooms = dungeonBounds;
+        int[,] tileMap = new int[bounds.height, bounds.width];
+        int rows = tileMap.GetLength(0);
+        int cols = tileMap.GetLength(1);
+
+
+
+        //Fill the map with empty spaces
+        AlgorithmsUtils.FillRectangle(tileMap, bounds, 0);
+
+
+        //Draw the rooms
+        foreach (var room in generatedRooms)
+        {
+            AlgorithmsUtils.FillRectangleOutline(tileMap, room, 1);
+        }
+
+
+        //Draw the doors
+        foreach (var door in doors)
+        {
+            for (int i = 0; i < doorWidth; i++)
+            {
+                if (door.width == doorWidth)
+                    tileMap[door.y, door.x + i] = 0;
+                else
+                    tileMap[door.y + i, door.x] = 0;
+            }
+        }
+
+        _tileMap = tileMap;
+        
+        StartCoroutine(SpawnWalls());
+    }
+
+    private IEnumerator SpawnWalls()
+    {
+        float timer = 0;
+
+        spawnLocations = new();
+
+        int rows = _tileMap.GetLength(0);
+        int cols = _tileMap.GetLength(1);
+
+        for (int i = 0; i < rows - 1; i++)
+        {
+            for (int j = 0; j < cols - 1; j++)
+            {
+                int bottomRight = _tileMap[i, j + 1];
+                int topRight = _tileMap[i + 1, j + 1];
+                int topLeft = _tileMap[i + 1, j];
+                int bottomLeft = _tileMap[i, j];
+
+                var id = (bottomRight) + (2 * topRight) + (4 * topLeft) + (8 * bottomLeft);
+
+                Vector3 spawnPoint = new Vector3(j + 1, 0, i + 1);
+                RectInt range = new RectInt(j, i, 2, 2);
+
+                float waitTime = 0.005f;
+
+                AlgorithmsUtils.DebugRectInt(range, Color.yellow, waitTime);
+
+                if (timer % 10 == 0)
+                    yield return new WaitForSeconds(waitTime);
+
+                // Spawn wall
+                if (id == 0) continue;
+                spawnLocations.Add(spawnPoint);
+                var tile = tileArray[id];
+
+                var wall = Instantiate(tile, spawnPoint, Quaternion.identity, wallParent);
+                timer += 1;
+            }
+        }
+        yield return new WaitForSeconds(0.05f);
+        yield return new WaitUntil(SpacePress);
+        StartCoroutine(SpawnFloor());
+    }
+
+    private IEnumerator SpawnFloor()
+    {
+        float timer = 0;
+        
+        RectInt start = doors[0];
+        Vector3 startPoint = new Vector3(start.x + 0.5f, 0, start.y + 0.5f);
+
+        Queue<Vector3> toDo = new();
+        List<Vector3> visited = new();
+
+        toDo.Enqueue(startPoint);
+        visited.Add(startPoint);
+
+        while (toDo.Count > 0)
+        {
+            var currentPoint = toDo.Dequeue();
+            visited.Add(currentPoint);
+
+            Instantiate(floor, currentPoint, Quaternion.identity, floorParent);
+            if (timer % 10 == 0)
+                yield return new WaitForSeconds(0.005f);
+
+            foreach (var direction in directions)
+            {
+                float nextXF = currentPoint.x + direction.x - 0.5f;
+                float nextYF = currentPoint.z + direction.z - 0.5f;
+                int nextX = (int)nextXF;
+                int nextY = (int)nextYF;
+
+                if (!visited.Contains(currentPoint + direction)
+                    && _tileMap[nextY, nextX] == 0)
+                {
+                    toDo.Enqueue(currentPoint + direction);
+                    visited.Add(currentPoint + direction);
+                }
+            }
+            timer += 1;
+        }
+        yield return new WaitForSeconds(0.05f);
+        yield return new WaitUntil(SpacePress);
+        BakeNavMesh();
+        Debug.Log("End");
+    }
+
+    
+
+
     private void BakeNavMesh()
     {
         navMeshSurface.BuildNavMesh();
@@ -400,8 +539,18 @@ public class DungeonGenerator : MonoBehaviour
 
     private void OnDrawGizmos()
     {
-        foreach (var ro in generatedRooms) AlgorithmsUtils.DebugRectInt(ro, Color.blue);
-        foreach (var ro in toDo) AlgorithmsUtils.DebugRectInt(ro, Color.red);
+        foreach (var ro in generatedRooms)
+        {
+            AlgorithmsUtils.DebugRectInt(ro, Color.blue);
+            RectInt innerRoom = new RectInt(ro.x + 1, ro.y + 1, ro.width - 2, ro.height - 2);
+            AlgorithmsUtils.DebugRectInt(innerRoom, Color.blue);
+        } 
+        foreach (var ro in toDo)
+        {
+            AlgorithmsUtils.DebugRectInt(ro, Color.red);
+            RectInt innerRoom = new RectInt(ro.x + 1, ro.y + 1, ro.width - 2, ro.height - 2);
+            AlgorithmsUtils.DebugRectInt(innerRoom, Color.red);
+        }
         foreach (var door in doors) AlgorithmsUtils.DebugRectInt(door, Color.green);        
     }
 
