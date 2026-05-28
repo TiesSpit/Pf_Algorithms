@@ -61,7 +61,7 @@ public class DungeonGenerator : MonoBehaviour
     private void Start()
     {                
         graph = new Graph<Vector3>();
-        toDo.Add(dungeonBounds);
+        toDo.Add(dungeonBounds);        
         StartGenerate();
     }
 
@@ -91,16 +91,15 @@ public class DungeonGenerator : MonoBehaviour
         graph.Clear();
         DebugDrawingBatcher.GetInstance().ClearAllBatchedCalls();
 
-        toDo.Add(dungeonBounds);
+        toDo.Add(dungeonBounds);        
         StartCoroutine(GenerateDungeon());
     }
 
     public IEnumerator GenerateDungeon()
-    {
+    {        
         yield return new WaitUntil(SpacePress);
         while (toDo.Count > 0)
-        {
-
+        {            
             RectInt newRoom = toDo[0];
             RectInt newOtherRoom = toDo[0];
 
@@ -111,12 +110,31 @@ public class DungeonGenerator : MonoBehaviour
                 widthSplit = false;
 
             if (widthSplit)
-            {
-                WidthSplit(newRoom, newOtherRoom);                
+            {                
+                int randomRoomSize = Random.Range(minRoomSize, newRoom.width - minRoomSize);
+
+                // New room changes
+                newRoom.width = randomRoomSize;
+
+                // Other new room changes
+                newOtherRoom.xMin = newRoom.width + newRoom.xMin;
+                newOtherRoom.width = toDo[0].width - newRoom.width;
+
+                newRoom.width += roomOverlap;
             }
             else
             {
-                HeightSplit(newRoom, newOtherRoom);
+                int randomRoomSize = Random.Range(minRoomSize, newRoom.height - minRoomSize);
+
+                // New room changes
+                newRoom.height = randomRoomSize;
+
+
+                // Other new room changes
+                newOtherRoom.yMin = newRoom.height + newRoom.yMin;
+                newOtherRoom.height = toDo[0].height - newRoom.height;
+
+                newRoom.height += roomOverlap;
             }          
 
             generatedRooms.Add(newOtherRoom);
@@ -151,35 +169,6 @@ public class DungeonGenerator : MonoBehaviour
         StartCoroutine(GenerateDoors());
     }
 
-    private void WidthSplit(RectInt newRoom, RectInt newOtherRoom)
-    {
-        int randomRoomSize = Random.Range(minRoomSize, newRoom.width - minRoomSize);
-
-        // New room changes
-        newRoom.width = randomRoomSize;
-
-        // Other new room changes
-        newOtherRoom.xMin = newRoom.width + newRoom.xMin;
-        newOtherRoom.width = toDo[0].width - newRoom.width;
-
-        newRoom.width += roomOverlap;
-    }
-
-    private void HeightSplit(RectInt newRoom, RectInt newOtherRoom)
-    {
-        int randomRoomSize = Random.Range(minRoomSize, newRoom.height - minRoomSize);
-
-        // New room changes
-        newRoom.height = randomRoomSize;
-
-
-        // Other new room changes
-        newOtherRoom.yMin = newRoom.height + newRoom.yMin;
-        newOtherRoom.height = toDo[0].height - newRoom.height;
-
-        newRoom.height += roomOverlap;
-    }
-
     private Vector3 GetRoomCenter(RectInt ro)
     {
         return new Vector3(
@@ -208,11 +197,33 @@ public class DungeonGenerator : MonoBehaviour
                     // Decides in which direction the door is
                     if (door.width == roomOverlap)
                     {
-                        DoorWidth(door, doorCenter);
+                        int min = door.yMin + roomOverlap;
+                        int max = door.yMax - roomOverlap - doorWidth;
+                        int randomDoorSpawn = Random.Range(min, max);     // Gets a valid random spawn not overlapping with any corners
+
+                        door.yMin = (randomDoorSpawn);
+                        door.height = doorWidth;
+
+                        doorCenter = new Vector3(
+                            door.xMin + (roomOverlap / 2),
+                            0,
+                            door.yMin + (doorWidth / 2)
+                        );
                     }
                     if (door.height == roomOverlap)
                     {
-                        DoorHeight(door, doorCenter);
+                        int min = door.xMin + roomOverlap;
+                        int max = door.xMax - roomOverlap - doorWidth;
+                        int randomDoorSpawn = Random.Range(min, max);     // Gets a valid random spawn not overlapping with any corners
+
+                        door.xMin = (randomDoorSpawn);
+                        door.width = doorWidth;
+
+                        doorCenter = new Vector3(
+                            door.xMin + (doorWidth / 2),
+                            0,
+                            door.yMin + (roomOverlap / 2)
+                        );
                     }
 
                     doors.Add(door);
@@ -231,38 +242,6 @@ public class DungeonGenerator : MonoBehaviour
 
         yield return new WaitUntil(SpacePress);
         StartCoroutine(GenerateConections());
-    }
-
-    private void DoorWidth(RectInt door, Vector3 doorCenter)
-    {
-        int min = door.yMin + roomOverlap;
-        int max = door.yMax - roomOverlap - doorWidth;
-        int randomDoorSpawn = Random.Range(min, max);     // Gets a valid random spawn not overlapping with any corners
-
-        door.yMin = (randomDoorSpawn);
-        door.height = doorWidth;
-
-        doorCenter = new Vector3(
-            door.xMin + (roomOverlap / 2),
-            0,
-            door.yMin + (doorWidth / 2)
-        );
-    }
-
-    private void DoorHeight(RectInt door, Vector3 doorCenter)
-    {
-        int min = door.xMin + roomOverlap;
-        int max = door.xMax - roomOverlap - doorWidth;
-        int randomDoorSpawn = Random.Range(min, max);     // Gets a valid random spawn not overlapping with any corners
-
-        door.xMin = (randomDoorSpawn);
-        door.width = doorWidth;
-
-        doorCenter = new Vector3(
-            door.xMin + (doorWidth / 2),
-            0,
-            door.yMin + (roomOverlap / 2)
-        );
     }
 
     public IEnumerator GenerateConections()
