@@ -67,9 +67,7 @@ public class Graph<T>
         while (toDo.Count > 0)
         {
             T currentNode = toDo.Dequeue();
-            visited.Add(currentNode);
-            
-            //Debug.Log(currenNode);
+            visited.Add(currentNode);           
 
             foreach (T connection in GetNeighbors(currentNode))
             {
@@ -83,27 +81,27 @@ public class Graph<T>
         else return true;
     }
 
-    //public void DFS(T startNode)
-    //{        
-    //    Stack<T> toDo = new Stack<T>();        
+    public void DFS(T startNode)
+    {
+        Stack<T> toDo = new Stack<T>();
 
-    //    toDo.Push(startNode);
-    //    visited.Add(startNode);
+        toDo.Push(startNode);
+        visited.Add(startNode);
 
-    //    while (toDo.Count > 0)
-    //    {
-    //        T currentNode = toDo.Pop();
-    //        visited.Add(currentNode);
-            
-    //        Debug.Log(currenNode);
+        while (toDo.Count > 0)
+        {
+            T currentNode = toDo.Pop();
+            visited.Add(currentNode);
 
-    //        foreach (T connection in GetNeighbors(currentNode))
-    //        {
-    //            if (!visited.Contains(connection))
-    //                toDo.Push(connection);
-    //        }
-    //    }
-    //}
+            Debug.Log(currentNode);
+
+            foreach (T connection in GetNeighbors(currentNode))
+            {
+                if (!visited.Contains(connection))
+                    toDo.Push(connection);
+            }
+        }
+    }
 
     public List<T> GetVisited()
     {
