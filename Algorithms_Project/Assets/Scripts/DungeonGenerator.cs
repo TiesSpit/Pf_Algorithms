@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using Unity.AI.Navigation;
+using Unity.Hierarchy;
 using Unity.VisualScripting;
 using UnityEditor;
 using UnityEditor.Overlays;
@@ -28,10 +29,9 @@ public class DungeonGenerator : MonoBehaviour
     private bool widthSplit;
 
     [Header("Door generation")]
-    //[SerializeField] private int doorOffset;
     [SerializeField] private int doorWidth;
 
-    [Header("Removing doors")]
+    [Header("Removing rooms")]
     [SerializeField] private int removeRoomAmount;
 
     [Header("Assets")]  
@@ -42,13 +42,8 @@ public class DungeonGenerator : MonoBehaviour
     [SerializeField] private GameObject wall;
     [SerializeField] private GameObject floor;
 
-    private HashSet<Vector3> spawnLocations;
-
     [SerializeField] private Transform wallParent;
     [SerializeField] private Transform floorParent;
-
-    [SerializeField] float buffer = 0.5f;
-    [SerializeField] float floorHeight = -0.5f;
 
     [SerializeField] GameObject[] tileArray;    
 
@@ -77,13 +72,21 @@ public class DungeonGenerator : MonoBehaviour
         {
             StopAllCoroutines();
             StartGenerate();
+            DestroyChilderen(wallParent);
+            DestroyChilderen(floorParent);
+
+            navMeshSurface.RemoveData();            
         }
 
     }
 
+
+
     //[ContextMenu("Generate Dungeon")]
     public void StartGenerate()
-    {        
+    {
+        player.SetActive(false);
+
         toDo.Clear();
         generatedRooms.Clear();
         doors.Clear();
@@ -94,6 +97,8 @@ public class DungeonGenerator : MonoBehaviour
         toDo.Add(dungeonBounds);        
         StartCoroutine(GenerateDungeon());
     }
+
+
 
     public IEnumerator GenerateDungeon()
     {        
@@ -141,6 +146,7 @@ public class DungeonGenerator : MonoBehaviour
             generatedRooms.Add(newRoom);
 
             toDo.Remove(toDo[0]);
+
             foreach (var ro in generatedRooms)
             {
                 if (ro.width > MaxRoomSize || ro.height > MaxRoomSize)
@@ -169,15 +175,6 @@ public class DungeonGenerator : MonoBehaviour
         StartCoroutine(GenerateDoors());
     }
 
-    private Vector3 GetRoomCenter(RectInt ro)
-    {
-        return new Vector3(
-            ro.xMin + (ro.width / 2),
-            0,
-            ro.yMin + (ro.height / 2)
-        );
-    }
-
     public IEnumerator GenerateDoors()
     {
         // Checks the overlap between all rooms
@@ -188,53 +185,54 @@ public class DungeonGenerator : MonoBehaviour
                 Vector3 iRoomCenter = GetRoomCenter(generatedRooms[i]);
                 Vector3 jRoomCenter = GetRoomCenter(generatedRooms[j]);
 
-                if (AlgorithmsUtils.Intersects(generatedRooms[i], generatedRooms[j]))
-                {
-                    RectInt door = AlgorithmsUtils.Intersect(generatedRooms[i], generatedRooms[j]);
-                    if (door.width <= doorWidth + (roomOverlap * 2) && door.height <= doorWidth + (roomOverlap * 2))    continue;     // Checks if the intersect is to small to add a door
+                if (!AlgorithmsUtils.Intersects(generatedRooms[i], generatedRooms[j])) continue;
+                RectInt door = AlgorithmsUtils.Intersect(generatedRooms[i], generatedRooms[j]);
+                
+
+                if (door.width <= doorWidth + (roomOverlap * 2) && door.height <= doorWidth + (roomOverlap * 2))    continue;     // Checks if the intersect is to small to add a door
                                         
-                    Vector3 doorCenter = new();
-                    // Decides in which direction the door is
-                    if (door.width == roomOverlap)
-                    {
-                        int min = door.yMin + roomOverlap;
-                        int max = door.yMax - roomOverlap - doorWidth;
-                        int randomDoorSpawn = Random.Range(min, max);     // Gets a valid random spawn not overlapping with any corners
+                Vector3 doorCenter = new();
+                // Decides in which direction the door is
+                if (door.width == roomOverlap)
+                {
+                    int min = door.yMin + roomOverlap;
+                    int max = door.yMax - roomOverlap - doorWidth;      // Need to do -doorWidth, because the door spawns from the min
+                    int randomDoorSpawn = Random.Range(min, max);       // Gets a valid random spawn not overlapping with any corners
 
-                        door.yMin = (randomDoorSpawn);
-                        door.height = doorWidth;
+                    door.yMin = (randomDoorSpawn);
+                    door.height = doorWidth;
 
-                        doorCenter = new Vector3(
-                            door.xMin + (roomOverlap / 2),
-                            0,
-                            door.yMin + (doorWidth / 2)
-                        );
-                    }
-                    if (door.height == roomOverlap)
-                    {
-                        int min = door.xMin + roomOverlap;
-                        int max = door.xMax - roomOverlap - doorWidth;
-                        int randomDoorSpawn = Random.Range(min, max);     // Gets a valid random spawn not overlapping with any corners
+                    doorCenter = new Vector3(
+                        door.xMin + (roomOverlap / 2),
+                        0,
+                        door.yMin + (doorWidth / 2)
+                    );
+                }
+                if (door.height == roomOverlap)
+                {
+                    int min = door.xMin + roomOverlap;
+                    int max = door.xMax - roomOverlap - doorWidth;      // Need to do -doorWidth, because the door spawns from the min
+                    int randomDoorSpawn = Random.Range(min, max);       // Gets a valid random spawn not overlapping with any corners
 
-                        door.xMin = (randomDoorSpawn);
-                        door.width = doorWidth;
+                    door.xMin = (randomDoorSpawn);
+                    door.width = doorWidth;
 
-                        doorCenter = new Vector3(
-                            door.xMin + (doorWidth / 2),
-                            0,
-                            door.yMin + (roomOverlap / 2)
-                        );
-                    }
+                    doorCenter = new Vector3(
+                        door.xMin + (doorWidth / 2),
+                        0,
+                        door.yMin + (roomOverlap / 2)
+                    );
+                }
 
-                    doors.Add(door);
+                doors.Add(door);
 
-                    graph.AddNode(doorCenter);
+                graph.AddNode(doorCenter);
 
-                    graph.AddEdge(iRoomCenter, doorCenter);
-                    graph.AddEdge(jRoomCenter, doorCenter);
+                graph.AddEdge(iRoomCenter, doorCenter);
+                graph.AddEdge(jRoomCenter, doorCenter);
 
-                    yield return new WaitForSeconds(0.05f);
-                }                
+                yield return new WaitForSeconds(0.05f);
+                              
             }
         }
 
@@ -262,50 +260,9 @@ public class DungeonGenerator : MonoBehaviour
         }         
         Debug.Log("Connected: " + connected);
         yield return new WaitUntil(SpacePress);
-        SpawnDungeonAssets();
-    }
-
-
-    // I don't remove rooms
-    public IEnumerator RemoveSmallRooms()
-    {
-        foreach (var room in generatedRooms)
-        {
-            yield return new WaitUntil(SpacePress);
-
-            int roomSize = room.x + room.y;
-            if (roomsToRemove.Count == 0)
-            {
-                roomsToRemove.Add(room);
-                continue;
-            }
-            else
-            {
-                for (int i = 0; i < roomsToRemove.Count; i++) 
-                {
-                    RectInt ro = roomsToRemove[i];
-                    int roRoomSize = ro.x + ro.y;
-                    if (roomSize < roRoomSize) 
-                        roomsToRemove.Insert(i, room);
-                }
-            }            
-        }
-
-        for (int i = roomsToRemove.Count; i > removeRoomAmount; i--) 
-            roomsToRemove.RemoveAt(i);
-
-        // Remove the rooms that are left from generated rooms and remove the nodes and edges
-    }
-
-    public void SpawnDungeonAssets()
-    {
-        spawnLocations = new();
-
         GenerateTileMap();
-
-        player.transform.position = new Vector3(5, 2, 5);
     }
-    
+
     public void GenerateTileMap()
     {
         RectInt bounds = dungeonBounds;
@@ -346,9 +303,7 @@ public class DungeonGenerator : MonoBehaviour
 
     private IEnumerator SpawnWalls()
     {
-        float timer = 0;
-
-        spawnLocations = new();
+        float timer = 0;        
 
         int rows = _tileMap.GetLength(0);
         int cols = _tileMap.GetLength(1);
@@ -377,7 +332,7 @@ public class DungeonGenerator : MonoBehaviour
 
                 // Spawn wall
                 if (id == 0) continue;
-                spawnLocations.Add(spawnPoint);
+                
                 var tile = tileArray[id];
 
                 var wall = Instantiate(tile, spawnPoint, Quaternion.identity, wallParent);
@@ -433,13 +388,73 @@ public class DungeonGenerator : MonoBehaviour
         BakeNavMesh();
         Debug.Log("End");
     }
-
     
-
-
     private void BakeNavMesh()
     {
         navMeshSurface.BuildNavMesh();
+
+        // Spawn the player
+        player.transform.position = GetRoomCenter(generatedRooms[0]);   
+        player.SetActive(true);        
+    }
+
+
+
+    // I don't remove rooms
+    public IEnumerator RemoveSmallRooms()
+    {
+        foreach (var room in generatedRooms)
+        {
+            yield return new WaitUntil(SpacePress);
+
+            int roomSize = room.x + room.y;
+            if (roomsToRemove.Count == 0)
+            {
+                roomsToRemove.Add(room);
+                continue;
+            }
+            else
+            {
+                for (int i = 0; i < roomsToRemove.Count; i++) 
+                {
+                    RectInt ro = roomsToRemove[i];
+                    int roSize = ro.x + ro.y;
+                    if (roomSize < roSize) 
+                        roomsToRemove.Insert(i, room);
+                }
+            }            
+        }
+
+        for (int i = roomsToRemove.Count; i > removeRoomAmount; i--) 
+            roomsToRemove.RemoveAt(i);
+
+        // Remove the rooms that are left from generated rooms and remove the nodes and edges
+    }
+
+    private Vector3 GetRoomCenter(RectInt ro)
+    {
+        return new Vector3(
+            ro.xMin + (ro.width / 2),
+            0,
+            ro.yMin + (ro.height / 2)
+        );
+    }
+
+    private void DestroyChilderen(Transform parent)
+    {
+        if (parent.childCount == 0) return;
+        foreach (Transform child in parent)
+        {
+            Destroy(child.gameObject);
+        }
+    }
+
+    public bool SpacePress()
+    {
+        if (Input.GetKeyDown(KeyCode.Space))
+            return true;
+        else
+            return false;
     }
 
     private void OnDrawGizmos()
@@ -459,11 +474,4 @@ public class DungeonGenerator : MonoBehaviour
         foreach (var door in doors) AlgorithmsUtils.DebugRectInt(door, Color.green);        
     }
 
-    public bool SpacePress()
-    {
-        if (Input.GetKeyDown(KeyCode.Space))
-            return true;
-        else
-            return false;
-    }
 }
